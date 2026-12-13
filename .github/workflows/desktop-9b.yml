@@ -1,0 +1,61 @@
+name: Focused Windows desktop model selection
+on:
+  push:
+    branches: [work/desktop-9b-f11780b]
+    paths: [.github/workflows/desktop-9b.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: desktop-9b-f11780b
+  cancel-in-progress: false
+env:
+  DSGPT_ZERO_COST_READY: ${{ vars.DSGPT_ZERO_COST_READY }}
+  PYTHONUTF8: '1'
+  PIP_NO_CACHE_DIR: '1'
+jobs:
+  audit:
+    if: github.event.repository.private == false && vars.DSGPT_ZERO_COST_READY == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false}
+      - run: python scripts/scan_public_source.py
+  desktop:
+    needs: audit
+    if: github.event.repository.private == false && vars.DSGPT_ZERO_COST_READY == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with: {python-version: '3.13'}
+      - name: Check desktop choices and compile Windows client
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:npm_config_cache = "$env:RUNNER_TEMP/dsgpt-npm"
+          Push-Location clients/desktop
+          try {
+            npm ci --ignore-scripts --no-audit --no-fund
+            npm test
+            npm run build
+            cargo test --manifest-path src-tauri/Cargo.toml --locked --release --features custom-protocol
+            cargo build --manifest-path src-tauri/Cargo.toml --locked --release --features custom-protocol
+            cargo metadata --manifest-path src-tauri/Cargo.toml --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc | Out-File -Encoding utf8 cargo-metadata.json
+            python ../../scripts/collect-client-licenses.py cargo-metadata.json
+          } finally { Pop-Location }
+          Copy-Item clients/desktop/src-tauri/target/release/dsgpt-desktop.exe dist/windows-client/dsGPT.exe
+          python scripts/ci_provenance.py write dist/windows-client $env:GITHUB_SHA
+      - name: Verify one-day storage
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: python scripts/ci_artifact_guard.py dist/windows-client
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: desktop-9b-${{ github.sha }}
+          path: dist/windows-client/
+          retention-days: 1
+          if-no-files-found: error

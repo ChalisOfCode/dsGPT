@@ -272,7 +272,7 @@ export function WorkPanel({
             }
           : {}),
         requirements: requirements.trim(),
-        model_id: model || models[0]?.id || null,
+        model_id: model || null,
         request_id: request.current,
         ...(urls.length ? { reference_urls: urls } : {}),
         ...(publicQuery.trim() || followLinks

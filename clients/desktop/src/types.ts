@@ -23,6 +23,10 @@ export interface Message {
   attachments?: AttachmentRecord[];
 }
 export interface Model {
+  runtime?: string;
+  runtime_model?: string;
+  abliterated?: boolean;
+  digest_pinned?: boolean;
   id: string;
   label: string;
   context: number;

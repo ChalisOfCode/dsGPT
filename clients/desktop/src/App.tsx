@@ -1,3 +1,4 @@
+import { desktopDefault } from "./desktopDefault";
 import { ChatMenu, ChatFiles } from "./ChatMenu";
 import { Icon } from "./Icon";
 import { PhoneConnection } from "./PhoneConnection";
@@ -114,7 +115,8 @@ export function App() {
   const [chats, setChats] = useState<Conversation[]>([]),
     [models, setModels] = useState<Model[]>([]),
     [selected, setSelected] = useState<string | null>(null),
-    [model, setModel] = useState("");
+    [chatModel, setModel] = useState(""),
+    [workChoice, setWorkChoice] = useState("");
   const [page, setPage] = useState<
       | "chat"
       | "settings"
@@ -248,6 +250,10 @@ export function App() {
         }),
       );
   }
+  const workModel = models.some((m) => m.id === workChoice)
+    ? workChoice
+    : desktopDefault(models);
+  const model = page === "work" ? workModel : chatModel;
   function switchMode(mode: "chat" | "work") {
     persist();
     setLastMode(mode);
@@ -326,7 +332,7 @@ export function App() {
       .then((m) => {
         if (live) {
           setModels(m);
-          setModel((v) => v || m[0]?.id || "");
+          setModel((v) => v || desktopDefault(m));
         }
       })
       .catch((e) => setError(String(e)));
@@ -336,7 +342,7 @@ export function App() {
   }, [client]);
   useEffect(() => {
     setModel((current) =>
-      models.some((m) => m.id === current) ? current : models[0]?.id || "",
+      models.some((m) => m.id === current) ? current : desktopDefault(models),
     );
   }, [models]);
   useEffect(() => {
@@ -487,6 +493,8 @@ export function App() {
   function newChat() {
     persist();
     setSelected(null);
+    save(`dsgpt:${client?.origin}:selected`, "");
+    setModel(desktopDefault(models));
     setMessages([]);
     setRun(null);
     setPage("chat");
@@ -852,10 +860,12 @@ export function App() {
                 value={model}
                 disabled={busy}
                 onChange={(e) => {
-                  setModel(e.target.value);
+                  if (page === "work") setWorkChoice(e.target.value);
+                  else setModel(e.target.value);
                   requestId.current = null;
                 }}
               >
+                {!model && <option value="" disabled>9B-A unavailable · choose model</option>}
                 {models.map((m) => (
                   <option value={m.id} key={m.id}>
                     {m.label}
@@ -1285,6 +1295,9 @@ export function App() {
                 disconnect()
                   .then(() => {
                     setClient(null);
+                    setModels([]);
+                    setModel("");
+                    setWorkChoice("");
                     setSelected(null);
                     setMessages([]);
                   })
@@ -1440,7 +1453,7 @@ export function App() {
         <WorkPanel
           client={client}
           models={models}
-          model={model}
+          model={workModel}
           effort={effort}
           active={page === "work"}
         />
